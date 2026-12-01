@@ -362,7 +362,7 @@ spec:
       enabled: false
 
     flux:
-      enabled: false
+      enabled: true
 
     autoscaling:
       enabled: true
