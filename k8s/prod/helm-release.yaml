@@ -1,0 +1,380 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: prefeitura-rio
+  namespace: ai-gateway
+spec:
+  type: oci
+  interval: 10m
+  url: oci://ghcr.io/prefeitura-rio/charts
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: ai-gateway
+  namespace: ai-gateway
+spec:
+  interval: 10m
+  releaseName: ai-gateway
+  chart:
+    spec:
+      chart: base-chart
+      version: "2.4.20"
+      reconcileStrategy: ChartVersion
+      sourceRef:
+        kind: HelmRepository
+        name: prefeitura-rio
+  install:
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
+  upgrade:
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
+  postRenderStrategy: combined
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: ai-gateway
+            patch: |-
+              - op: replace
+                path: /spec/selector/matchLabels
+                value:
+                  app: ai-gateway
+              - op: replace
+                path: /spec/template/spec/containers/0/name
+                value: ai-gateway
+              - op: add
+                path: /spec/template/spec/containers/0/command
+                value: ["/app/gateway"]
+              - op: add
+                path: /spec/template/spec/automountServiceAccountToken
+                value: false
+              - op: remove
+                path: /spec/template/spec/imagePullSecrets
+          - target:
+              kind: Service
+              name: ai-gateway
+            patch: |-
+              - op: replace
+                path: /spec/selector
+                value:
+                  app: ai-gateway
+              - op: add
+                path: /metadata/annotations/prometheus.io~1scrape
+                value: "true"
+              - op: add
+                path: /metadata/annotations/prometheus.io~1port
+                value: "8080"
+              - op: add
+                path: /metadata/annotations/prometheus.io~1path
+                value: "/metrics"
+  values:
+    image:
+      repository: ghcr.io/prefeitura-rio/ai-gateway
+      tag: stable
+
+    replicaCount: 2
+
+    podLabels:
+      app: ai-gateway
+
+    podAnnotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/port: "8080"
+      prometheus.io/path: "/metrics"
+
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+
+    env:
+      - name: SERVER_PORT
+        value: "8000"
+      - name: METRICS_PORT
+        value: "8080"
+      - name: GIN_MODE
+        value: "release"
+      - name: LOG_LEVEL
+        value: "info"
+      - name: LOG_FORMAT
+        value: "json"
+      - name: REDIS_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: ai-gateway-secrets
+            key: REDIS_PASSWORD
+      - name: REDIS_DSN
+        value: redis://default:$(REDIS_PASSWORD)@ai-gateway-valkey:6379/0
+      - name: REDIS_BACKEND
+        value: redis://default:$(REDIS_PASSWORD)@ai-gateway-valkey:6379/1
+
+    resources:
+      requests:
+        ephemeral-storage: 500Mi
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        ephemeral-storage: 2Gi
+        cpu: 2000m
+        memory: 2Gi
+
+    readinessProbe:
+      httpGet:
+        path: /ready
+        port: 8000
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+
+    livenessProbe:
+      httpGet:
+        path: /live
+        port: 8000
+      initialDelaySeconds: 30
+      periodSeconds: 30
+      timeoutSeconds: 10
+      failureThreshold: 3
+
+    startupProbe:
+      httpGet:
+        path: /health
+        port: 8000
+      initialDelaySeconds: 10
+      periodSeconds: 5
+      timeoutSeconds: 5
+      failureThreshold: 12
+
+    service:
+      type: ClusterIP
+      port: 80
+      containerPort: 8000
+      ports:
+        - name: metrics
+          port: 8080
+          targetPort: 8080
+          protocol: TCP
+
+    podDisruptionBudget:
+      enabled: true
+      maxUnavailable: 0
+      minAvailable: 1
+
+    autoscaling:
+      enabled: false
+
+    istio:
+      enabled: false
+
+    valkey:
+      enabled: true
+      architecture: standalone
+      replicaCount: 1
+      resources:
+        requests:
+          cpu: 250m
+          memory: 1Gi
+        limits:
+          cpu: 250m
+          memory: 1Gi
+      persistence:
+        enabled: true
+        size: 1Gi
+        accessModes:
+          - ReadWriteOnce
+      auth:
+        enabled: true
+        existingSecret: ai-gateway-secrets
+        existingSecretPasswordKey: REDIS_PASSWORD
+      metrics:
+        enabled: true
+
+    infisical:
+      instance: secrets
+
+    infisicalStaticSecret:
+      enabled: true
+      secretName: ai-gateway-secrets
+      projectSlug: ai-gateway
+      envSlug: prod
+
+    flux:
+      enabled: false
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: ai-gateway-worker
+  namespace: ai-gateway
+spec:
+  interval: 10m
+  releaseName: ai-gateway-worker
+  dependsOn:
+    - name: ai-gateway
+  chart:
+    spec:
+      chart: base-chart
+      version: "2.4.20"
+      reconcileStrategy: ChartVersion
+      sourceRef:
+        kind: HelmRepository
+        name: prefeitura-rio
+  install:
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
+  upgrade:
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
+  postRenderStrategy: combined
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: ai-gateway-worker
+            patch: |-
+              - op: replace
+                path: /spec/selector/matchLabels
+                value:
+                  app: ai-gateway-worker
+              - op: replace
+                path: /spec/template/spec/containers/0/name
+                value: ai-gateway-worker
+              - op: add
+                path: /spec/template/spec/containers/0/command
+                value: ["/app/worker"]
+              - op: remove
+                path: /spec/template/spec/containers/0/ports
+              - op: add
+                path: /spec/template/spec/automountServiceAccountToken
+                value: false
+              - op: remove
+                path: /spec/template/spec/imagePullSecrets
+          - target:
+              kind: Service
+              name: ai-gateway-worker
+            patch: |-
+              $patch: delete
+              apiVersion: v1
+              kind: Service
+              metadata:
+                name: ai-gateway-worker
+          - target:
+              kind: ScaledObject
+              name: ai-gateway-worker
+            patch: |-
+              - op: replace
+                path: /metadata/name
+                value: ai-gateway-worker-scaledobject
+  values:
+    image:
+      repository: ghcr.io/prefeitura-rio/ai-gateway
+      tag: stable
+
+    podLabels:
+      app: ai-gateway-worker
+
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+
+    envFrom:
+      - secretRef:
+          name: ai-gateway-secrets
+
+    env:
+      - name: LOG_LEVEL
+        value: "info"
+      - name: LOG_FORMAT
+        value: "json"
+      - name: TRANSCRIBE_TEMP_DIR
+        value: "/tmp/audio"
+      - name: REDIS_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: ai-gateway-secrets
+            key: REDIS_PASSWORD
+      - name: REDIS_DSN
+        value: redis://default:$(REDIS_PASSWORD)@ai-gateway-valkey:6379/0
+      - name: REDIS_BACKEND
+        value: redis://default:$(REDIS_PASSWORD)@ai-gateway-valkey:6379/1
+
+    volumes:
+      - name: temp-audio
+        emptyDir: {}
+
+    volumeMounts:
+      - name: temp-audio
+        mountPath: /tmp/audio
+
+    resources:
+      requests:
+        ephemeral-storage: 1Gi
+        cpu: 250m
+        memory: 128Mi
+      limits:
+        ephemeral-storage: 4Gi
+        cpu: 1000m
+        memory: 512Mi
+
+    podDisruptionBudget:
+      enabled: true
+      maxUnavailable: 0
+      minAvailable: 1
+
+    istio:
+      enabled: false
+
+    flux:
+      enabled: false
+
+    autoscaling:
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 10
+      keda:
+        enabled: true
+        triggerAuthentication:
+          name: keda-trigger-auth-rabbitmq-conn
+          secretTargetRef:
+            - parameter: host
+              name: rabbitmq-external-secret
+              key: host
+            - parameter: username
+              name: rabbitmq-external-secret
+              key: username
+            - parameter: password
+              name: rabbitmq-external-secret
+              key: password
+        triggers:
+          - type: rabbitmq
+            metadata:
+              protocol: http
+              host: "http://rabbitmq.ai-gateway.svc.cluster.local:15672"
+              queueName: user_messages
+              mode: QueueLength
+              value: "100"
