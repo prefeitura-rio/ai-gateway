@@ -1,23 +1,30 @@
 name: CI
 
 on:
+  workflow_dispatch:
   pull_request:
     branches:
       - main
       - staging
-
-permissions:
-  contents: read
+  push:
+    branches:
+      - main
+      - staging
+    paths-ignore:
+      - "k8s/**"
+      - "**/*.md"
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  go:
+  checks:
     name: go (vet, build, test)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     env:
       CGO_ENABLED: "0"
 
@@ -38,3 +45,20 @@ jobs:
 
       - name: Go test
         run: go test -short ./...
+
+  docker:
+    name: Build & Release
+    needs: checks
+    if: github.event_name != 'pull_request' && github.actor != 'fluxcdbot'
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    uses: prefeitura-rio/actions/.github/workflows/build-and-release.yml@master
+    with:
+      context: .
+      dockerfile: Dockerfile
+      image_name: ghcr.io/prefeitura-rio/ai-gateway
+      push: true
+      runs_on: ubuntu-latest
+    secrets: inherit
