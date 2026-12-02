@@ -21,7 +21,7 @@ concurrency:
 jobs:
   checks:
     name: go (vet, build, test)
-    runs-on: iplanrio-runners
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
