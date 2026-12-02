@@ -75,7 +75,7 @@ spec:
   values:
     image:
       repository: ghcr.io/prefeitura-rio/ai-gateway
-      tag: stable
+      tag: "v1.0.0-rc.14" # {"$imagepolicy": "ai-gateway-staging:ai-gateway:tag"}
 
     podLabels:
       app: ai-gateway
@@ -217,7 +217,20 @@ spec:
       envSlug: staging
 
     flux:
-      enabled: false
+      enabled: true
+      interval: "1m0s"
+      imagePullSecret: "flux-git-auth"
+      filterTags:
+        pattern: '^v?(?P<version>[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+)$'
+        extract: "$version"
+      policy:
+        semver:
+          range: ">=0.0.0-0"
+      imageUpdateOverwrite:
+        enabled: true
+        interval: "1m"
+        git:
+          branch: "staging"
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
@@ -289,7 +302,7 @@ spec:
   values:
     image:
       repository: ghcr.io/prefeitura-rio/ai-gateway
-      tag: stable
+      tag: v1.0.0-rc.14 # {"$imagepolicy": "ai-gateway-staging:ai-gateway:tag"}
 
     podLabels:
       app: ai-gateway-worker
@@ -362,7 +375,7 @@ spec:
       enabled: false
 
     flux:
-      enabled: true
+      enabled: false
 
     autoscaling:
       enabled: true
