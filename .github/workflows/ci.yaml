@@ -60,5 +60,5 @@ jobs:
       dockerfile: Dockerfile
       image_name: ghcr.io/prefeitura-rio/ai-gateway
       push: true
-      runs_on: iplanrio-runners
+      runs_on: ubuntu-latest
     secrets: inherit
