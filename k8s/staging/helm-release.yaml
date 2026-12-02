@@ -208,13 +208,13 @@ spec:
         enabled: true
 
     infisical:
-      instance: old
+      instance: secrets
 
     infisicalStaticSecret:
       enabled: true
       secretName: ai-gateway-secrets
-      projectSlug: ai-gateway-x5-yk
-      envSlug: staging
+      projectSlug: ai-gateway
+      envSlug: stg
 
     flux:
       enabled: true
