@@ -75,7 +75,7 @@ spec:
   values:
     image:
       repository: ghcr.io/prefeitura-rio/ai-gateway
-      tag: stable
+      tag: "v1.0.0" # {"$imagepolicy": "ai-gateway:ai-gateway:tag"}
 
     replicaCount: 2
 
@@ -297,7 +297,7 @@ spec:
   values:
     image:
       repository: ghcr.io/prefeitura-rio/ai-gateway
-      tag: stable
+      tag: "v1.0.0" # {"$imagepolicy": "ai-gateway:ai-gateway:tag"}
 
     podLabels:
       app: ai-gateway-worker
