@@ -75,29 +75,24 @@ spec:
   values:
     image:
       repository: ghcr.io/prefeitura-rio/ai-gateway
-      tag: "v1.0.0-rc.14" # {"$imagepolicy": "ai-gateway-staging:ai-gateway:tag"}
-
+      tag: "v1.0.1-rc.17" # {"$imagepolicy": "ai-gateway-staging:ai-gateway:tag"}
     podLabels:
       app: ai-gateway
-
     podAnnotations:
       prometheus.io/scrape: "true"
       prometheus.io/port: "8080"
       prometheus.io/path: "/metrics"
-
     podSecurityContext:
       runAsNonRoot: true
       runAsUser: 1000
       runAsGroup: 1000
       fsGroup: 1000
-
     securityContext:
       allowPrivilegeEscalation: false
       readOnlyRootFilesystem: true
       capabilities:
         drop:
           - ALL
-
     env:
       - name: SERVER_PORT
         value: "8000"
@@ -125,7 +120,6 @@ spec:
             key: password
       - name: RABBITMQ_URL
         value: amqp://ai-gateway:$(RABBITMQ_PASSWORD)@ai-gateway-rabbitmq:5672/
-
     resources:
       requests:
         ephemeral-storage: 500Mi
@@ -135,7 +129,6 @@ spec:
         ephemeral-storage: 2Gi
         cpu: 2000m
         memory: 2Gi
-
     readinessProbe:
       httpGet:
         path: /ready
@@ -144,7 +137,6 @@ spec:
       periodSeconds: 10
       timeoutSeconds: 5
       failureThreshold: 3
-
     livenessProbe:
       httpGet:
         path: /live
@@ -153,7 +145,6 @@ spec:
       periodSeconds: 30
       timeoutSeconds: 10
       failureThreshold: 3
-
     startupProbe:
       httpGet:
         path: /health
@@ -162,7 +153,6 @@ spec:
       periodSeconds: 5
       timeoutSeconds: 5
       failureThreshold: 12
-
     service:
       type: ClusterIP
       port: 80
@@ -172,18 +162,14 @@ spec:
           port: 8080
           targetPort: 8080
           protocol: TCP
-
     podDisruptionBudget:
       enabled: true
       maxUnavailable: 0
       minAvailable: 1
-
     autoscaling:
       enabled: false
-
     istio:
       enabled: false
-
     valkey:
       enabled: true
       architecture: standalone
@@ -206,16 +192,13 @@ spec:
         existingSecretPasswordKey: REDIS_PASSWORD
       metrics:
         enabled: true
-
     infisical:
       instance: secrets
-
     infisicalStaticSecret:
       enabled: true
       secretName: ai-gateway-secrets
       projectSlug: ai-gateway
       envSlug: stg
-
     flux:
       enabled: true
       interval: "1m0s"
@@ -302,28 +285,23 @@ spec:
   values:
     image:
       repository: ghcr.io/prefeitura-rio/ai-gateway
-      tag: v1.0.0-rc.14 # {"$imagepolicy": "ai-gateway-staging:ai-gateway:tag"}
-
+      tag: v1.0.1-rc.17 # {"$imagepolicy": "ai-gateway-staging:ai-gateway:tag"}
     podLabels:
       app: ai-gateway-worker
-
     podSecurityContext:
       runAsNonRoot: true
       runAsUser: 1000
       runAsGroup: 1000
       fsGroup: 1000
-
     securityContext:
       allowPrivilegeEscalation: false
       readOnlyRootFilesystem: true
       capabilities:
         drop:
           - ALL
-
     envFrom:
       - secretRef:
           name: ai-gateway-secrets
-
     env:
       - name: LOG_LEVEL
         value: "info"
@@ -347,15 +325,12 @@ spec:
             key: password
       - name: RABBITMQ_URL
         value: amqp://ai-gateway:$(RABBITMQ_PASSWORD)@ai-gateway-rabbitmq:5672/
-
     volumes:
       - name: temp-audio
         emptyDir: {}
-
     volumeMounts:
       - name: temp-audio
         mountPath: /tmp/audio
-
     resources:
       requests:
         ephemeral-storage: 1Gi
@@ -365,18 +340,14 @@ spec:
         ephemeral-storage: 4Gi
         cpu: 1000m
         memory: 512Mi
-
     podDisruptionBudget:
       enabled: true
       maxUnavailable: 0
       minAvailable: 1
-
     istio:
       enabled: false
-
     flux:
       enabled: false
-
     autoscaling:
       enabled: true
       minReplicas: 1
