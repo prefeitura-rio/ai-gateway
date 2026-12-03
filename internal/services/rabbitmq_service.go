@@ -540,15 +540,7 @@ func (r *RabbitMQService) declareQueueWithDLX(queueName string) error {
 		"x-message-ttl":             1200000, // 20 minutes TTL
 	}
 
-	_, err := r.channel.QueueDeclare(
-		queueName, // name
-		true,      // durable
-		false,     // delete when unused
-		false,     // exclusive
-		false,     // no-wait
-		args,      // arguments
-	)
-	if err != nil {
+	if err := r.declareQueueIfMissing(queueName, args); err != nil {
 		return err
 	}
 
@@ -564,15 +556,7 @@ func (r *RabbitMQService) declareQueueWithDLX(queueName string) error {
 
 // declareDLQ declares a dead letter queue with optional arguments (e.g., TTL)
 func (r *RabbitMQService) declareDLQ(queueName string, args amqp.Table) error {
-	_, err := r.channel.QueueDeclare(
-		queueName, // name
-		true,      // durable
-		false,     // delete when unused
-		false,     // exclusive
-		false,     // no-wait
-		args,      // arguments (can include x-message-ttl, etc.)
-	)
-	if err != nil {
+	if err := r.declareQueueIfMissing(queueName, args); err != nil {
 		return err
 	}
 
@@ -584,6 +568,63 @@ func (r *RabbitMQService) declareDLQ(queueName string, args amqp.Table) error {
 		false,                         // no-wait
 		nil,                           // arguments
 	)
+}
+
+// declareQueueIfMissing declares a durable queue with args only when the
+// queue does not exist yet. A queue that already exists keeps the arguments it
+// was created with: RabbitMQ refuses a redeclaration with different arguments
+// (406 PRECONDITION_FAILED, which closes the channel), so changing an argument
+// such as x-message-ttl in code used to stop the gateway and the worker on
+// boot against a broker whose queues came from an older version.
+func (r *RabbitMQService) declareQueueIfMissing(queueName string, args amqp.Table) error {
+	exists, err := r.queueExists(queueName)
+	if err != nil {
+		return err
+	}
+	if exists {
+		r.logger.WithField("queue", queueName).Info("RabbitMQ queue already exists, keeping its current arguments")
+		return nil
+	}
+
+	_, err = r.channel.QueueDeclare(
+		queueName, // name
+		true,      // durable
+		false,     // delete when unused
+		false,     // exclusive
+		false,     // no-wait
+		args,      // arguments (can include x-message-ttl, etc.)
+	)
+	return err
+}
+
+// queueExists checks whether queueName exists with a passive declare on a
+// short-lived channel. The broker closes the channel when the queue does not
+// exist (404 NOT_FOUND), and the main channel must stay open: the reconnect
+// loop treats its close as a lost connection.
+func (r *RabbitMQService) queueExists(queueName string) (bool, error) {
+	ch, err := r.connection.Channel()
+	if err != nil {
+		return false, fmt.Errorf("failed to open channel to check queue %s: %w", queueName, err)
+	}
+	defer func() { _ = ch.Close() }()
+
+	_, err = ch.QueueDeclarePassive(
+		queueName, // name
+		true,      // durable
+		false,     // delete when unused
+		false,     // exclusive
+		false,     // no-wait
+		nil,       // arguments
+	)
+	if err == nil {
+		return true, nil
+	}
+
+	var amqpErr *amqp.Error
+	if errors.As(err, &amqpErr) && amqpErr.Code == amqp.NotFound {
+		return false, nil
+	}
+	return false, fmt.Errorf("failed to check queue %s: %w", queueName, err)
 }
 
 // PublishMessage publishes a message to the specified queue
