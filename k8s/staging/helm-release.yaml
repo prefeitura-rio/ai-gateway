@@ -110,9 +110,9 @@ spec:
             name: ai-gateway-secrets
             key: REDIS_PASSWORD
       - name: REDIS_DSN
-        value: redis://default:$(REDIS_PASSWORD)@ai-gateway-valkey:6379/0
+        value: redis://default:$(REDIS_PASSWORD)@valkey:6379/0
       - name: REDIS_BACKEND
-        value: redis://default:$(REDIS_PASSWORD)@ai-gateway-valkey:6379/1
+        value: redis://default:$(REDIS_PASSWORD)@valkey:6379/1
       - name: RABBITMQ_PASSWORD
         valueFrom:
           secretKeyRef:
@@ -315,9 +315,9 @@ spec:
             name: ai-gateway-secrets
             key: REDIS_PASSWORD
       - name: REDIS_DSN
-        value: redis://default:$(REDIS_PASSWORD)@ai-gateway-valkey:6379/0
+        value: redis://default:$(REDIS_PASSWORD)@valkey:6379/0
       - name: REDIS_BACKEND
-        value: redis://default:$(REDIS_PASSWORD)@ai-gateway-valkey:6379/1
+        value: redis://default:$(REDIS_PASSWORD)@valkey:6379/1
       - name: RABBITMQ_PASSWORD
         valueFrom:
           secretKeyRef:
